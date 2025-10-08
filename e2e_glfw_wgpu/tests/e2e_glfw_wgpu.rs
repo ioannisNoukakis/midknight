@@ -1,4 +1,4 @@
-use a_renderer_wgpu::WgpuRendererAdapter;
+use a_renderer_wgpu::adapter::WgpuRendererAdapter;
 use a_window_glfw::GLFWWindowAdapter;
 
 #[test]
