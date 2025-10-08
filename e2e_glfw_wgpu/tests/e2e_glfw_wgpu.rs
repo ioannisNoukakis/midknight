@@ -1,7 +1,8 @@
 use a_renderer_wgpu::WgpuRendererAdapter;
 use a_window_glfw::GLFWWindowAdapter;
 
-fn main() {
+#[test]
+fn should_present_on_a_glfw_surface() {
     println!("Test end-to-end GLFW + WGPU");
     env_logger::init();
     let mut window = GLFWWindowAdapter::new(300, 200, "Midknight - GLFW + WGPU - E2E Test");
