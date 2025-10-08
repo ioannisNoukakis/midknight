@@ -4,4 +4,4 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-glfw = "0.60.0"
+glfw = { workspace = true }

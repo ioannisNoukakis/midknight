@@ -1,10 +1,20 @@
-use a_window_glfw::Window;
+use a_renderer_wgpu::WgpuRendererAdapter;
+use a_window_glfw::GLFWWindowAdapter;
 
 fn main() {
     println!("Test end-to-end GLFW + WGPU");
-    let window = Window::new(300, 200, "Midknight - GLFW + WGPU - E2E Test");
+    env_logger::init();
+    let mut window = GLFWWindowAdapter::new(300, 200, "Midknight - GLFW + WGPU - E2E Test");
+    let mut renderer = pollster::block_on(WgpuRendererAdapter::new(
+        window.get_window_handle().into(),
+        300,
+        200,
+    )).unwrap();
 
     while !window.should_close() {
-
+        window.poll_events(|_, event| {
+            log::info!("{:?}", event);
+        });
+        renderer.render().unwrap();
     }
 }
