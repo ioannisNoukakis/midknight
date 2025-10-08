@@ -1,0 +1,8 @@
+[package]
+name = "e2e_glfw_wgpu"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+a_window_glfw = { path = "../a_window_glfw" }
+a_renderer_wgpu = { path = "../a_renderer_wgpu" }

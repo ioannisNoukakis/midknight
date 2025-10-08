@@ -2,5 +2,6 @@
 resolver = "3"
 members = [
     "a_window_glfw",
-    "a_renderer_wgpu"
+    "a_renderer_wgpu",
+    "e2e_glfw_wgpu"
 ]

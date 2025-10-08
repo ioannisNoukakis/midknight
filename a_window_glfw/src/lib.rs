@@ -1,14 +1,22 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+use glfw::{ClientApiHint, WindowHint};
+
+pub struct Window {
+    glfw: glfw::Glfw,
+    window: glfw::PWindow,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+impl Window {
+    pub fn new(width: u32, height: u32, title: &str) -> Self {
+        let mut glfw = glfw::init(glfw::fail_on_errors).unwrap();
+        glfw.window_hint(WindowHint::ClientApi(ClientApiHint::NoApi));
+        let (window, _) = glfw
+            .create_window(width, height, title, glfw::WindowMode::Windowed)
+            .expect("Failed to create GLFW window.");
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
+        Self { glfw, window }
+    }
+
+    pub fn should_close(&self) -> bool {
+        self.window.should_close()
     }
 }
