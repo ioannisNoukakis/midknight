@@ -5,11 +5,13 @@ use a_window_glfw::GLFWWindowAdapter;
 fn should_present_on_a_glfw_surface() {
     println!("Test end-to-end GLFW + WGPU");
     env_logger::init();
-    let mut window = GLFWWindowAdapter::new(300, 200, "Midknight - GLFW + WGPU - E2E Test");
+    const WINDOW_WIDTH: u32 = 800;
+    const WINDOW_HEIGHT: u32 = 600;
+    let mut window = GLFWWindowAdapter::new(WINDOW_WIDTH, WINDOW_HEIGHT, "Midknight - GLFW + WGPU - E2E Test");
     let mut renderer = pollster::block_on(WgpuRendererAdapter::new(
         window.get_window_handle().into(),
-        300,
-        200,
+        WINDOW_WIDTH,
+        WINDOW_HEIGHT,
     )).unwrap();
 
     while !window.should_close() {
