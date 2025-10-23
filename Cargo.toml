@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = [
+    "core",
+    "a_asset_loader",
     "a_window_glfw",
     "a_renderer_wgpu",
     "e2e_glfw_wgpu"
@@ -9,3 +11,8 @@ members = [
 [workspace.dependencies]
 anyhow = "1.0.100"
 glfw = "0.60.0"
+
+[workspace.dependencies.image]
+version = "0.25.8"
+default-features = false
+features = ["png", "jpeg"]

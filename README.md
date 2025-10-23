@@ -1,1 +1,1 @@
-https://sotrh.github.io/learn-wgpu/beginner/tutorial4-buffer/#we-re-finally-talking-about-them
+https://sotrh.github.io/learn-wgpu/beginner/tutorial6-uniforms/#a-perspective-camera

@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-wgpu = "27.0.1"
+core = { path = "../core" }
 anyhow = { workspace = true }
+image = { workspace = true }
+wgpu = "27.0.1"
 bytemuck = "1.24.0"
