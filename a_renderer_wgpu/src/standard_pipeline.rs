@@ -1,5 +1,5 @@
 use std::any::Any;
-use cgmath::InnerSpace;
+use cgmath::{EuclideanSpace, InnerSpace};
 use crate::port::MidKnightPipelinePort;
 use image::GenericImageView;
 use wgpu::RenderPass;
@@ -124,13 +124,8 @@ impl StandardPipeline {
         });
 
         let camera = Camera {
-            // position the camera 1 unit up and 2 units back
-            // +z is out of the screen
-            eye: (0.0, 1.0, 2.0).into(),
-            // have it look at the origin
-            target: (0.0, 0.0, 0.0).into(),
-            // which way is "up"
-            axis_up: cgmath::Vector3::unit_y(),
+            position: (0.0, 0.0, 2.0).into(),
+            orientation: cgmath::Quaternion::new(1.0, 0.0, 0.0, 0.0),
             aspect: config.width as f32 / config.height as f32,
             fovy: 45.0,
             znear: 0.1,
@@ -377,9 +372,8 @@ pub const OPENGL_TO_WGPU_MATRIX: cgmath::Matrix4<f32> = cgmath::Matrix4::from_co
 );
 
 pub struct Camera {
-    pub eye: cgmath::Point3<f32>,
-    pub target: cgmath::Point3<f32>,
-    pub axis_up: cgmath::Vector3<f32>,
+    pub position: cgmath::Point3<f32>,
+    pub orientation: cgmath::Quaternion<f32>,
     pub aspect: f32,
     pub fovy: f32,
     pub znear: f32,
@@ -387,22 +381,50 @@ pub struct Camera {
 }
 
 impl Camera {
+
+    fn forward(&self) -> cgmath::Vector3<f32> {
+        // Rotate the default forward direction (-Z axis)
+        let forward_quat = cgmath::Quaternion::new(0.0, 0.0, 0.0, -1.0);
+        let rotated = self.orientation * forward_quat * self.orientation.conjugate();
+        cgmath::Vector3::new(rotated.v.x, rotated.v.y, rotated.v.z).normalize()
+    }
+
+    fn right(&self) -> cgmath::Vector3<f32> {
+        let right_quat = cgmath::Quaternion::new(0.0, 1.0, 0.0, 0.0);
+        let rotated = self.orientation * right_quat * self.orientation.conjugate();
+        cgmath::Vector3::new(rotated.v.x, rotated.v.y, rotated.v.z).normalize()
+    }
+
+    fn up(&self) -> cgmath::Vector3<f32> {
+        let up_quat = cgmath::Quaternion::new(0.0, 0.0, 1.0, 0.0);
+        let rotated = self.orientation * up_quat * self.orientation.conjugate();
+        cgmath::Vector3::new(rotated.v.x, rotated.v.y, rotated.v.z).normalize()
+    }
+
+    pub fn rotate_around(&mut self, target: cgmath::Point3<f32>, axis: cgmath::Vector3<f32>, angle: f32) {
+        let half_angle = angle * 0.5;
+        let axis_norm = axis.normalize();
+        let rotation = cgmath::Quaternion::new(
+            half_angle.cos(),
+            half_angle.sin() * axis_norm.x,
+            half_angle.sin() * axis_norm.y,
+            half_angle.sin() * axis_norm.z,
+        );
+
+        let relative_pos = self.position - target;
+        let new_relative_position = (rotation
+            * cgmath::Quaternion::new(0.0, relative_pos.x, relative_pos.y, relative_pos.z)
+            * rotation.conjugate()).v;
+        let new_position = new_relative_position + target.to_vec();
+        self.position = cgmath::Point3::new(new_position.x, new_position.y, new_position.z);
+        self.orientation = (rotation * self.orientation).normalize(); // Important!
+    }
+
     fn build_view_projection_matrix(&self) -> cgmath::Matrix4<f32> {
-        let view = cgmath::Matrix4::look_at_rh(self.eye, self.target, self.axis_up);
+        let target = self.position + self.forward();
+        let view = cgmath::Matrix4::look_at_rh(self.position, target, self.up());
         let proj = cgmath::perspective(cgmath::Deg(self.fovy), self.aspect, self.znear, self.zfar);
         OPENGL_TO_WGPU_MATRIX * proj * view
-    }
-
-    pub fn forward_norm(&self) -> cgmath::Vector3<f32> {
-        (self.target - self.eye).normalize()
-    }
-
-    pub fn right_forward_ortho_norm(&self) -> cgmath::Vector3<f32> {
-        self.forward_norm().cross(self.axis_up).normalize()
-    }
-
-    pub fn up_forward_ortho_norm(&self) -> cgmath::Vector3<f32> {
-        self.right_forward_ortho_norm().cross(self.forward_norm()).normalize()
     }
 }
 

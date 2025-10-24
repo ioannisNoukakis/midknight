@@ -1,4 +1,3 @@
-use cgmath::{Point3, Quaternion};
 use core::port::MidKnightAssetPort;
 use a_renderer_wgpu::adapter::WgpuRendererAdapter;
 use a_window_glfw::GLFWWindowAdapter;
@@ -37,35 +36,16 @@ fn should_present_on_a_glfw_surface() {
                 .downcast_mut::<a_renderer_wgpu::standard_pipeline::StandardPipeline>() {
                 sp.camera.aspect = width as f32 / height as f32;
 
-                //let forward =  sp.camera.target - sp.camera.eye;
-                //let forward_norm = forward.normalize();
-                //let forward_mag = forward.magnitude();
-                //let right = forward_norm.cross(sp.camera.up);
-                //sp.camera.eye = sp.camera.target - (forward + right * 0.05).normalize() * forward_mag;
-                let rotation_axis = sp.camera.up_forward_ortho_norm();
-                let half_angle = (-0.5f32.to_radians())/ 2.0f32;
-                let rotation_quaternion = Quaternion::new(
-                    half_angle.cos(),
-                    half_angle.sin() * rotation_axis.x,
-                    half_angle.sin() * rotation_axis.y,
-                    half_angle.sin() * rotation_axis.z,
+                let center = cgmath::Point3::new(0.0, 0.0, 0.0);
+                sp.camera.rotate_around(
+                    center,
+                    cgmath::Vector3::unit_y(),
+                    0.5f32.to_radians(),
                 );
-                let rq_conjugate = rotation_quaternion.conjugate();
-
-                let camera_eye_translated = sp.camera.eye - sp.camera.target;
-                let point_to_rotate = Quaternion::new(
-                    0.0,
-                    camera_eye_translated.x,
-                    camera_eye_translated.y,
-                    camera_eye_translated.z,
-                );
-
-                let rotated_camera_eye_translated = rotation_quaternion * point_to_rotate * rq_conjugate;
-
-                sp.camera.eye = Point3::new(
-                    rotated_camera_eye_translated.v.x + sp.camera.target.x,
-                    rotated_camera_eye_translated.v.y + sp.camera.target.y,
-                    rotated_camera_eye_translated.v.z + sp.camera.target.z,
+                sp.camera.rotate_around(
+                    center,
+                    cgmath::Vector3::unit_x(),
+                    0.5f32.to_radians(),
                 );
 
                 sp.update(queue);
