@@ -1,4 +1,5 @@
 use std::any::Any;
+use cgmath::InnerSpace;
 use crate::port::MidKnightPipelinePort;
 use image::GenericImageView;
 use wgpu::RenderPass;
@@ -129,7 +130,7 @@ impl StandardPipeline {
             // have it look at the origin
             target: (0.0, 0.0, 0.0).into(),
             // which way is "up"
-            up: cgmath::Vector3::unit_y(),
+            axis_up: cgmath::Vector3::unit_y(),
             aspect: config.width as f32 / config.height as f32,
             fovy: 45.0,
             znear: 0.1,
@@ -211,7 +212,7 @@ impl StandardPipeline {
                 topology: wgpu::PrimitiveTopology::TriangleList,
                 strip_index_format: None,
                 front_face: wgpu::FrontFace::Ccw,
-                cull_mode: Some(wgpu::Face::Back),
+                cull_mode: None,//Some(wgpu::Face::Back),
                 // Setting this to anything other than Fill requires Features::NON_FILL_POLYGON_MODE
                 polygon_mode: wgpu::PolygonMode::Fill,
                 // Requires Features::DEPTH_CLIP_CONTROL
@@ -378,7 +379,7 @@ pub const OPENGL_TO_WGPU_MATRIX: cgmath::Matrix4<f32> = cgmath::Matrix4::from_co
 pub struct Camera {
     pub eye: cgmath::Point3<f32>,
     pub target: cgmath::Point3<f32>,
-    pub up: cgmath::Vector3<f32>,
+    pub axis_up: cgmath::Vector3<f32>,
     pub aspect: f32,
     pub fovy: f32,
     pub znear: f32,
@@ -387,9 +388,21 @@ pub struct Camera {
 
 impl Camera {
     fn build_view_projection_matrix(&self) -> cgmath::Matrix4<f32> {
-        let view = cgmath::Matrix4::look_at_rh(self.eye, self.target, self.up);
+        let view = cgmath::Matrix4::look_at_rh(self.eye, self.target, self.axis_up);
         let proj = cgmath::perspective(cgmath::Deg(self.fovy), self.aspect, self.znear, self.zfar);
         OPENGL_TO_WGPU_MATRIX * proj * view
+    }
+
+    pub fn forward_norm(&self) -> cgmath::Vector3<f32> {
+        (self.target - self.eye).normalize()
+    }
+
+    pub fn right_forward_ortho_norm(&self) -> cgmath::Vector3<f32> {
+        self.forward_norm().cross(self.axis_up).normalize()
+    }
+
+    pub fn up_forward_ortho_norm(&self) -> cgmath::Vector3<f32> {
+        self.right_forward_ortho_norm().cross(self.forward_norm()).normalize()
     }
 }
 
