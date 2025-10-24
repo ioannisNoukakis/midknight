@@ -11,6 +11,7 @@ members = [
 [workspace.dependencies]
 anyhow = "1.0.100"
 glfw = "0.60.0"
+cgmath = "0.18.0"
 
 [workspace.dependencies.image]
 version = "0.25.8"

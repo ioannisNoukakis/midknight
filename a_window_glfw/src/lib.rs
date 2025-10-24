@@ -31,6 +31,11 @@ impl GLFWWindowAdapter {
         }
     }
 
+    pub fn get_size(&self) -> (u32, u32) {
+        let (width, height) = self.window.get_size();
+        (width as u32, height as u32)
+    }
+
     pub fn get_window_handle(&self) -> Arc<glfw::PWindow> {
         self.window.clone()
     }

@@ -19,7 +19,7 @@ impl WgpuRendererAdapter {
         create_pipeline: impl Fn(
             &wgpu::Device,
             &wgpu::Queue,
-            wgpu::TextureFormat,
+            &wgpu::SurfaceConfiguration,
         ) -> Box<dyn MidKnightPipelinePort>,
     ) -> anyhow::Result<Self> {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
@@ -66,7 +66,7 @@ impl WgpuRendererAdapter {
         };
         surface.configure(&device, &config);
 
-        let pipeline = create_pipeline(&device, &queue, surface_format);
+        let pipeline = create_pipeline(&device, &queue, &config);
 
         Ok(Self {
             surface,
@@ -76,6 +76,19 @@ impl WgpuRendererAdapter {
             is_surface_configured: true,
             pipeline,
         })
+    }
+    
+    pub fn update(
+        &mut self,
+        width: u32,
+        height: u32,
+        pipeline_update_fn: impl FnOnce(&wgpu::Queue, &mut Box<dyn MidKnightPipelinePort>)
+    ) {
+        self.config.width = width;
+        self.config.height = height;
+        self.surface.configure(&self.device, &self.config);
+        self.is_surface_configured = true;
+        pipeline_update_fn(&self.queue, &mut self.pipeline);
     }
 
     pub fn render(&mut self) -> anyhow::Result<()> {
