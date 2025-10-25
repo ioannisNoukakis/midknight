@@ -401,8 +401,23 @@ impl Camera {
         cgmath::Vector3::new(rotated.v.x, rotated.v.y, rotated.v.z).normalize()
     }
 
-    pub fn rotate_around(&mut self, target: cgmath::Point3<f32>, axis: cgmath::Vector3<f32>, angle: f32) {
-        let half_angle = angle * 0.5;
+    /// Rotate the camera around a target point by a given angle (in radians) around a specified axis.
+    /// # Arguments
+    /// * `target` - The point to rotate around.
+    /// * `axis` - The axis to rotate around (should be a normalized vector).
+    /// * `angle_radians` - The angle to rotate by, in radians.
+    /// # Mathematics involved
+    /// This method uses quaternion rotation to achieve smooth and gimbal-lock-free rotation. Using
+    /// the general form of quaternion rotation Q:
+    /// Q = [cos(θ/2), sin(θ/2) * V] where V is the normalized axis at the origin and θ is the angle
+    /// of rotation.
+    /// The quaternion rotation formula Q * p * Q_conjugate rotates a point about the origin.
+    /// To rotate around an arbitrary `target`, translate the point so `target` becomes the origin:
+    /// `p_relative = p - target`. Apply the quaternion rotation to `p_relative`, then translate back:
+    /// `p' = rotated_relative + target`. This translation is necessary because the general quaternion
+    /// rotation is defined only for rotations about the origin.
+    pub fn rotate_around(&mut self, target: cgmath::Point3<f32>, axis: cgmath::Vector3<f32>, angle_radians: f32) {
+        let half_angle = angle_radians * 0.5;
         let axis_norm = axis.normalize();
         let rotation = cgmath::Quaternion::new(
             half_angle.cos(),
@@ -418,6 +433,7 @@ impl Camera {
         let new_position = new_relative_position + target.to_vec();
         self.position = cgmath::Point3::new(new_position.x, new_position.y, new_position.z);
         self.orientation = (rotation * self.orientation).normalize(); // Important!
+        // Quaternion multiplication is not commutative and has meaningful order.
     }
 
     fn build_view_projection_matrix(&self) -> cgmath::Matrix4<f32> {
