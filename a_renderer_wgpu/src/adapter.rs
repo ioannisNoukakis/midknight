@@ -1,5 +1,4 @@
 use crate::port::MidKnightPipelinePort;
-use core::port::MidKnightAssetPort;
 
 pub struct WgpuRendererAdapter {
     surface: wgpu::Surface<'static>,
@@ -11,7 +10,6 @@ pub struct WgpuRendererAdapter {
 }
 
 impl WgpuRendererAdapter {
-
     pub async fn new(
         p_window: wgpu::SurfaceTarget<'static>,
         width: u32,
@@ -50,7 +48,9 @@ impl WgpuRendererAdapter {
 
         let surface_caps = surface.get_capabilities(&adapter);
 
-        let surface_format = surface_caps.formats.iter()
+        let surface_format = surface_caps
+            .formats
+            .iter()
             .find(|f| f.is_srgb())
             .copied()
             .unwrap_or(surface_caps.formats[0]);
@@ -77,17 +77,19 @@ impl WgpuRendererAdapter {
             pipeline,
         })
     }
-    
+
     pub fn update(
         &mut self,
         width: u32,
         height: u32,
-        pipeline_update_fn: impl FnOnce(&wgpu::Queue, &mut Box<dyn MidKnightPipelinePort>)
+        pipeline_update_fn: impl FnOnce(&wgpu::Queue, &mut Box<dyn MidKnightPipelinePort>),
     ) {
-        self.config.width = width;
-        self.config.height = height;
-        self.surface.configure(&self.device, &self.config);
-        self.is_surface_configured = true;
+        if width != self.config.width && height != self.config.height {
+            self.config.width = width;
+            self.config.height = height;
+            self.surface.configure(&self.device, &self.config);
+            self.pipeline.resized(&self.device, &self.config);
+        }
         pipeline_update_fn(&self.queue, &mut self.pipeline);
     }
 
@@ -97,10 +99,14 @@ impl WgpuRendererAdapter {
         }
 
         let output = self.surface.get_current_texture()?;
-        let view = output.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Render Encoder"),
-        });
+        let view = output
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Render Encoder"),
+            });
 
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -134,4 +140,10 @@ impl WgpuRendererAdapter {
         Ok(())
     }
 
+    pub fn modify(
+        &mut self,
+        modify_instance_fn: impl FnOnce(&wgpu::Device, &wgpu::Queue, &mut Box<dyn MidKnightPipelinePort>),
+    ) {
+        modify_instance_fn(&self.device, &self.queue, &mut self.pipeline);
+    }
 }

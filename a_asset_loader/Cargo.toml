@@ -4,5 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-core = { path = "../core" }
 anyhow = { workspace = true }
+core = { path = "../core" }
+tobj = { version = "4.0.3"}
