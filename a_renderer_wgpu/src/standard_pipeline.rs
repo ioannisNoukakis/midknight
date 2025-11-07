@@ -2,7 +2,7 @@ use std::any::Any;
 use cgmath::{EuclideanSpace, InnerSpace};
 use crate::port::MidKnightPipelinePort;
 use image::GenericImageView;
-use wgpu::RenderPass;
+use wgpu::{RenderPass, RenderPassDepthStencilAttachment};
 use wgpu::util::DeviceExt;
 
 #[repr(C)]
@@ -138,6 +138,7 @@ pub struct StandardPipeline {
     camera_bind_group: wgpu::BindGroup,
     instances: Vec<Instance>,
     instance_buffer: wgpu::Buffer,
+    depth_texture: Texture,
 }
 
 impl StandardPipeline {
@@ -149,6 +150,7 @@ impl StandardPipeline {
     ) -> Self {
         let texture =
             Texture::from_bytes(&device, &queue, &texture_raw, "diffuse_texture").unwrap();
+        let depth_texture = Texture::create_depth_texture(&device, &config, "depth_texture");
         let texture_bind_group_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 entries: &[
@@ -280,7 +282,13 @@ impl StandardPipeline {
                 // Requires Features::CONSERVATIVE_RASTERIZATION
                 conservative: false,
             },
-            depth_stencil: None,
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: Texture::DEPTH_FORMAT,
+                depth_write_enabled: true,
+                depth_compare: wgpu::CompareFunction::Less,
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
             multisample: wgpu::MultisampleState {
                 count: 1,
                 mask: !0,
@@ -342,6 +350,7 @@ impl StandardPipeline {
             camera_bind_group,
             instances,
             instance_buffer,
+            depth_texture,
         }
     }
 
@@ -366,6 +375,17 @@ impl MidKnightPipelinePort for StandardPipeline {
         render_pass.draw_indexed(0..self.num_indices, 0, 0..self.instances.len() as _);
     }
 
+    fn get_depth_stencil_attachment(&self) -> Option<RenderPassDepthStencilAttachment<'_>> {
+        Some(wgpu::RenderPassDepthStencilAttachment {
+            view: &self.depth_texture.view,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(1.0),
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        })
+    }
+
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
@@ -379,6 +399,8 @@ pub struct Texture {
 }
 
 impl Texture {
+    pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
     pub fn from_bytes(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -455,6 +477,45 @@ impl Texture {
             view,
             sampler,
         })
+    }
+
+    pub fn create_depth_texture(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration, label: &str) -> Self {
+        let size = wgpu::Extent3d { // Note: That may limit the max resolution size depending on the platform.
+            // For example webgl2 has a max texture size of 2048x2048.
+            width: config.width.max(1),
+            height: config.height.max(1),
+            depth_or_array_layers: 1,
+        };
+        let desc = wgpu::TextureDescriptor {
+            label: Some(label),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: Self::DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        };
+        let texture = device.create_texture(&desc);
+
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let sampler = device.create_sampler(
+            &wgpu::SamplerDescriptor {
+                address_mode_u: wgpu::AddressMode::ClampToEdge,
+                address_mode_v: wgpu::AddressMode::ClampToEdge,
+                address_mode_w: wgpu::AddressMode::ClampToEdge,
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::FilterMode::Nearest,
+                compare: Some(wgpu::CompareFunction::LessEqual), // For debug rendering
+                lod_min_clamp: 0.0,
+                lod_max_clamp: 100.0,
+                ..Default::default()
+            }
+        );
+
+        Self { texture, view, sampler }
     }
 }
 
