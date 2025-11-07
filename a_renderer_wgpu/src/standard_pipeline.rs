@@ -36,6 +36,66 @@ impl Vertex {
     }
 }
 
+pub struct Instance {
+    position: cgmath::Vector3<f32>,
+    rotation: cgmath::Quaternion<f32>,
+}
+
+impl Instance {
+    fn to_raw(&self) -> InstanceRaw {
+        InstanceRaw {
+            model: (cgmath::Matrix4::from_translation(self.position) * cgmath::Matrix4::from(self.rotation)).into(),
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+struct InstanceRaw {
+    model: [[f32; 4]; 4],
+}
+
+impl InstanceRaw {
+    fn desc() -> wgpu::VertexBufferLayout<'static> {
+        wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<InstanceRaw>() as wgpu::BufferAddress,
+            // We need to switch from using a step mode of Vertex to Instance
+            // This means that our shaders will only change to use the next
+            // instance when the shader starts processing a new instance
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &[
+                // A mat4 takes up 4 vertex slots as it is technically 4 vec4s. We need to define a slot
+                // for each vec4. We'll have to reassemble the mat4 in the shader.
+                wgpu::VertexAttribute {
+                    offset: 0,
+                    // While our vertex shader only uses locations 0, and 1 now, in later tutorials, we'll
+                    // be using 2, 3, and 4, for Vertex. We'll start at slot 5, not conflict with them later
+                    shader_location: 5,
+                    format: wgpu::VertexFormat::Float32x4,
+                },
+                wgpu::VertexAttribute {
+                    offset: std::mem::size_of::<[f32; 4]>() as wgpu::BufferAddress,
+                    shader_location: 6,
+                    format: wgpu::VertexFormat::Float32x4,
+                },
+                wgpu::VertexAttribute {
+                    offset: std::mem::size_of::<[f32; 8]>() as wgpu::BufferAddress,
+                    shader_location: 7,
+                    format: wgpu::VertexFormat::Float32x4,
+                },
+                wgpu::VertexAttribute {
+                    offset: std::mem::size_of::<[f32; 12]>() as wgpu::BufferAddress,
+                    shader_location: 8,
+                    format: wgpu::VertexFormat::Float32x4,
+                },
+            ],
+        }
+    }
+}
+
+unsafe impl bytemuck::Pod for InstanceRaw {}
+unsafe impl bytemuck::Zeroable for InstanceRaw {}
+
 const VERTICES: &[Vertex] = &[
     // Changed
     Vertex {
@@ -62,6 +122,9 @@ const VERTICES: &[Vertex] = &[
 
 pub const INDICES: &[u16] = &[0, 1, 4, 1, 2, 4, 2, 3, 4];
 
+const NUM_INSTANCES_PER_ROW: u32 = 10;
+const INSTANCE_DISPLACEMENT: cgmath::Vector3<f32> = cgmath::Vector3::new(NUM_INSTANCES_PER_ROW as f32 * 0.5, 0.0, NUM_INSTANCES_PER_ROW as f32 * 0.5);
+
 pub struct StandardPipeline {
     render_pipeline: wgpu::RenderPipeline,
     vertex_buffer: wgpu::Buffer,
@@ -73,6 +136,8 @@ pub struct StandardPipeline {
     camera_uniform: CameraUniform,
     camera_buffer: wgpu::Buffer,
     camera_bind_group: wgpu::BindGroup,
+    instances: Vec<Instance>,
+    instance_buffer: wgpu::Buffer,
 }
 
 impl StandardPipeline {
@@ -124,7 +189,7 @@ impl StandardPipeline {
         });
 
         let camera = Camera {
-            position: (0.0, 0.0, 2.0).into(),
+            position: (0.0, 2.0, 4.0).into(),
             orientation: cgmath::Quaternion::new(1.0, 0.0, 0.0, 0.0),
             aspect: config.width as f32 / config.height as f32,
             fovy: 45.0,
@@ -190,7 +255,7 @@ impl StandardPipeline {
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some("vs_main"),
-                buffers: &[Vertex::desc()],
+                buffers: &[Vertex::desc(), InstanceRaw::desc()],
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
             },
             fragment: Some(wgpu::FragmentState {
@@ -237,6 +302,33 @@ impl StandardPipeline {
         });
         let num_indices = INDICES.len() as u32;
 
+        use cgmath::prelude::*;
+        let instances = (0..NUM_INSTANCES_PER_ROW).flat_map(|z| {
+            (0..NUM_INSTANCES_PER_ROW).map(move |x| {
+                let position = cgmath::Vector3 { x: x as f32, y: 0.0, z: z as f32 } - INSTANCE_DISPLACEMENT;
+
+                let rotation = if position.is_zero() {
+                    // this is needed so an object at (0, 0, 0) won't get scaled to zero
+                    // as Quaternions can affect scale if they're not created correctly
+                    cgmath::Quaternion::from_axis_angle(cgmath::Vector3::unit_z(), cgmath::Deg(0.0))
+                } else {
+                    cgmath::Quaternion::from_axis_angle(position.normalize(), cgmath::Deg(45.0))
+                };
+
+                Instance {
+                    position, rotation,
+                }
+            })
+        }).collect::<Vec<_>>();
+        let instance_data = instances.iter().map(Instance::to_raw).collect::<Vec<_>>();
+        let instance_buffer = device.create_buffer_init(
+            &wgpu::util::BufferInitDescriptor {
+                label: Some("Instance Buffer"),
+                contents: bytemuck::cast_slice(&instance_data),
+                usage: wgpu::BufferUsages::VERTEX,
+            }
+        );
+
         Self {
             render_pipeline,
             vertex_buffer,
@@ -248,6 +340,8 @@ impl StandardPipeline {
             camera_uniform,
             camera_buffer,
             camera_bind_group,
+            instances,
+            instance_buffer,
         }
     }
 
@@ -267,8 +361,9 @@ impl MidKnightPipelinePort for StandardPipeline {
         render_pass.set_bind_group(0, &self.diffuse_bind_group, &[]);
         render_pass.set_bind_group(1, &self.camera_bind_group, &[]);
         render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
+        render_pass.set_vertex_buffer(1, self.instance_buffer.slice(..));
         render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
-        render_pass.draw_indexed(0..self.num_indices, 0, 0..1);
+        render_pass.draw_indexed(0..self.num_indices, 0, 0..self.instances.len() as _);
     }
 
     fn as_any_mut(&mut self) -> &mut dyn Any {
@@ -401,6 +496,35 @@ impl Camera {
         cgmath::Vector3::new(rotated.v.x, rotated.v.y, rotated.v.z).normalize()
     }
 
+    // FIXME Verify the mathematics here are correct
+    pub fn set_target(&mut self, target: cgmath::Point3<f32>) {
+        // Calculate the new forward vector
+        let forward = (target - self.position).normalize();
+        // Calculate the right vector
+        let world_up = cgmath::Vector3::unit_y();
+        let right = forward.cross(world_up).normalize();
+        // Recalculate the up vector
+        let up = right.cross(forward).normalize();
+        // Create a rotation matrix from the new basis vectors
+        let rotation_matrix = cgmath::Matrix3::from_cols(right, up, -forward);
+        // Convert the rotation matrix to a quaternion
+        self.orientation = cgmath::Quaternion::from(rotation_matrix);
+    }
+
+    pub fn rotate_on_self(&mut self, axis: cgmath::Vector3<f32>, angle_radians: f32) {
+        let half_angle = angle_radians * 0.5;
+        let axis_norm = axis.normalize();
+        let rotation = cgmath::Quaternion::new(
+            half_angle.cos(),
+            half_angle.sin() * axis_norm.x,
+            half_angle.sin() * axis_norm.y,
+            half_angle.sin() * axis_norm.z,
+        );
+        // Note here that we always multiply the new local rotation on the left side of the existing orientation.
+        // Otherwise, we would be rotating in world space instead of local space.
+        self.orientation = (rotation * self.orientation).normalize();
+    }
+
     /// Rotate the camera around a target point by a given angle (in radians) around a specified axis.
     /// # Arguments
     /// * `target` - The point to rotate around.
@@ -418,6 +542,7 @@ impl Camera {
     /// rotation is defined only for rotations about the origin.
     pub fn rotate_around(&mut self, target: cgmath::Point3<f32>, axis: cgmath::Vector3<f32>, angle_radians: f32) {
         let half_angle = angle_radians * 0.5;
+        // Creating the general form of quaternion rotation Q for the given axis and angle
         let axis_norm = axis.normalize();
         let rotation = cgmath::Quaternion::new(
             half_angle.cos(),
@@ -426,14 +551,18 @@ impl Camera {
             half_angle.sin() * axis_norm.z,
         );
 
+        // Translate position to be relative to target, apply rotation, then translate back
         let relative_pos = self.position - target;
         let new_relative_position = (rotation
             * cgmath::Quaternion::new(0.0, relative_pos.x, relative_pos.y, relative_pos.z)
             * rotation.conjugate()).v;
         let new_position = new_relative_position + target.to_vec();
         self.position = cgmath::Point3::new(new_position.x, new_position.y, new_position.z);
-        self.orientation = (rotation * self.orientation).normalize(); // Important!
-        // Quaternion multiplication is not commutative and has meaningful order.
+
+        // Also rotate the orientation of the camera by the same rotation to have it face the correct direction
+        // Note here that we always multiply the new local rotation on the left side of the existing orientation.
+        // Otherwise, we would be rotating in world space instead of local space.
+        self.orientation = (rotation * self.orientation).normalize();
     }
 
     fn build_view_projection_matrix(&self) -> cgmath::Matrix4<f32> {

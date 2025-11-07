@@ -37,16 +37,21 @@ fn should_present_on_a_glfw_surface() {
                 sp.camera.aspect = width as f32 / height as f32;
 
                 let center = cgmath::Point3::new(0.0, 0.0, 0.0);
+                sp.camera.set_target(center);
                 sp.camera.rotate_around(
                     center,
                     cgmath::Vector3::unit_y(),
                     0.5f32.to_radians(),
                 );
-                sp.camera.rotate_around(
-                    center,
-                    cgmath::Vector3::unit_x(),
-                    0.5f32.to_radians(),
-                );
+                //sp.camera.rotate_around(
+                //    center,
+                //    cgmath::Vector3::unit_x(),
+                //    0.5f32.to_radians(),
+                //);
+                //sp.camera.rotate_on_self(
+                //    cgmath::Vector3::unit_y(),
+                //    3.5f32.to_radians(),
+                //);
 
                 sp.update(queue);
             }
