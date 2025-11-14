@@ -4,11 +4,11 @@ use crate::general_purpose_3d_pipeline::model::{ModelVertex, Vertex};
 use crate::port::WgpuMidKnightPipelinePort;
 use crate::texture;
 use std::collections::HashMap;
+use wgpu::Queue;
 use wgpu::util::DeviceExt;
 
 pub struct GeneralPurpose3DPipeline {
     render_pipeline: wgpu::RenderPipeline,
-    pub camera: camera::Camera,
     camera_uniform: camera::CameraUniform,
     camera_buffer: wgpu::Buffer,
     camera_bind_group: wgpu::BindGroup,
@@ -18,7 +18,7 @@ pub struct GeneralPurpose3DPipeline {
 
 impl GeneralPurpose3DPipeline {
     pub fn new(
-        camera: camera::Camera,
+        camera: &core::model::Camera,
         device: &wgpu::Device,
         config: &wgpu::SurfaceConfiguration,
     ) -> Self {
@@ -141,7 +141,6 @@ impl GeneralPurpose3DPipeline {
 
         Self {
             render_pipeline,
-            camera,
             camera_uniform,
             camera_buffer,
             camera_bind_group,
@@ -263,6 +262,16 @@ impl WgpuMidKnightPipelinePort for GeneralPurpose3DPipeline {
         Ok(())
     }
 
+    fn update_camera_uniform(&mut self, camera: &core::model::Camera, queue: &Queue) -> anyhow::Result<()> {
+        self.camera_uniform.update_view_proj(&camera);
+        queue.write_buffer(
+            &self.camera_buffer,
+            0,
+            bytemuck::cast_slice(&[self.camera_uniform]),
+        );
+        Ok(())
+    }
+
     fn render<'a>(&'a self, render_pass: &mut wgpu::RenderPass<'a>) {
         use model::DrawModel;
         render_pass.set_pipeline(&self.render_pipeline);
@@ -287,16 +296,17 @@ impl WgpuMidKnightPipelinePort for GeneralPurpose3DPipeline {
         })
     }
 
-    fn resized(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, config: &wgpu::SurfaceConfiguration) {
+    fn resized(
+        &mut self,
+        camera: &core::model::Camera,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        config: &wgpu::SurfaceConfiguration
+    ) -> anyhow::Result<()> {
         self.depth_texture =
             texture::Texture::create_depth_texture(&device, &config, "depth_texture");
-        self.camera.aspect = config.width as f32 / config.height as f32;
-        self.camera_uniform.update_view_proj(&self.camera);
-        queue.write_buffer(
-            &self.camera_buffer,
-            0,
-            bytemuck::cast_slice(&[self.camera_uniform]),
-        );
+        self.update_camera_uniform(camera, queue)?;
+        Ok(())
     }
 
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any {

@@ -1,7 +1,5 @@
 use a_renderer_wgpu::adapter::WgpuRendererAdapter;
-use a_renderer_wgpu::general_purpose_3d_pipeline::camera;
 use a_window_glfw::GLFWWindowAdapter;
-use cgmath::prelude::*;
 use cgmath::Quaternion;
 use core::port::MidKnightAssetPort;
 use std::sync::{Arc, Mutex};
@@ -25,6 +23,14 @@ fn should_present_on_a_glfw_surface() {
         WINDOW_HEIGHT,
         "Midknight - GLFW + WGPU - E2E Test",
     );
+    let mut camera = core::model::Camera {
+        position: (0.0, 8.0, 40.0).into(),
+        orientation: cgmath::Quaternion::new(1.0, 0.0, 0.0, 0.0),
+        aspect: WINDOW_WIDTH as f32 / WINDOW_HEIGHT as f32,
+        fovy: 45.0,
+        znear: 0.1,
+        zfar: 100.0,
+    };
     let mut renderer: Box<dyn core::port::MidKnightRendererPort>;
     unsafe {
         let window_ref = &*glfw_window.window_ptr();
@@ -34,14 +40,7 @@ fn should_present_on_a_glfw_surface() {
             WINDOW_HEIGHT,
             |device, _, config| {
                 Box::new(a_renderer_wgpu::general_purpose_3d_pipeline::pipeline::GeneralPurpose3DPipeline::new(
-                    camera::Camera {
-                        position: (0.0, 8.0, 40.0).into(),
-                        orientation: cgmath::Quaternion::new(1.0, 0.0, 0.0, 0.0),
-                        aspect: config.width as f32 / config.height as f32,
-                        fovy: 45.0,
-                        znear: 0.1,
-                        zfar: 100.0,
-                    },
+                    &camera,
                     device,
                     config,
                 ))
@@ -56,7 +55,7 @@ fn should_present_on_a_glfw_surface() {
     let instances = get_instances(10.0, 0.005);
     let mut actor = core::model::Actor::new(
         "cube_actor",
-        instances
+        instances,
     );
     renderer
         .add_actor_to_scene(&actor, asset_loader.load_obj("assets/cube.obj").unwrap())
@@ -64,10 +63,15 @@ fn should_present_on_a_glfw_surface() {
 
     let mut last_frame_time = std::time::Instant::now();
     let mut time_accumulator: f32 = 0.0;
+    camera.rotate_on_self(
+        cgmath::Vector3::unit_x(),
+        -15.0f32.to_radians(),
+    );
     while !glfw_window.should_close() {
         if let Some((width, height)) = resize.lock().unwrap().take() {
             log::info!("Resizing to {}x{}", width, height);
-            renderer.on_resize(width, height);
+            camera.aspect = width as f32 / height as f32;
+            renderer.on_resize(&camera, width, height).unwrap();
         }
         glfw_window.poll_events(|_, event| {
             log::info!("{:?}", event);
@@ -79,6 +83,12 @@ fn should_present_on_a_glfw_surface() {
             0.005,
         ));
         renderer.update_actor(&actor).unwrap();
+        camera.rotate_around(
+            cgmath::Point3::new(0.0, 0.0, 0.0),
+            cgmath::Vector3::unit_y(),
+            0.5f32.to_radians(),
+        );
+        renderer.update_camera(&camera).unwrap();
         renderer.render().unwrap();
         last_frame_time = current_frame_time;
     }
@@ -91,7 +101,7 @@ fn get_instances(time: f32, speed: f32) -> Vec<core::model::ActorInstance> {
                 let x = SPACE_BETWEEN * (x as f32 - NUM_INSTANCES_PER_ROW as f32 / 2.0);
                 let z = SPACE_BETWEEN * (z as f32 - NUM_INSTANCES_PER_ROW as f32 / 2.0);
 
-                let position = cgmath::Vector3 { x, y: (time * speed + z + x).sin()*2.0, z };
+                let position = cgmath::Vector3 { x, y: (time * speed + z + x).sin() * 2.0, z };
 
                 let rotation = Quaternion::new(1.0, 0.0, 0.0, 0.0);
 

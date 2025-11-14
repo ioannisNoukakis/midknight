@@ -31,6 +31,11 @@ impl <'a> core::port::MidKnightRendererPort for WgpuRendererAdapter<'a> {
         Ok(())
     }
 
+    fn update_camera(&mut self, camera: &core::model::Camera) -> anyhow::Result<()> {
+        self.pipeline.update_camera_uniform(camera, &self.queue)?;
+        Ok(())
+    }
+
     fn render(&mut self) -> anyhow::Result<()> {
         if !self.is_surface_configured {
             return Ok(());
@@ -80,15 +85,17 @@ impl <'a> core::port::MidKnightRendererPort for WgpuRendererAdapter<'a> {
 
     fn on_resize(
         &mut self,
+        camera: &core::model::Camera,
         width: u32,
         height: u32,
-    ) {
+    ) -> anyhow::Result<()> {
         if width != self.config.width && height != self.config.height {
             self.config.width = width;
             self.config.height = height;
             self.surface.configure(&self.device, &self.config);
-            self.pipeline.resized(&self.device, &self.queue, &self.config);
+            self.pipeline.resized(&camera, &self.device, &self.queue, &self.config)?;
         }
+        Ok(())
     }
 }
 

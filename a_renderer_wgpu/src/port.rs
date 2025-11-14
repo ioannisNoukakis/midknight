@@ -11,6 +11,12 @@ pub trait WgpuMidKnightPipelinePort {
     fn remove_model_from_scene(&mut self, id: &str) -> anyhow::Result<()>;
     
     fn update_model(&mut self, actor: &core::model::Actor, queue: &wgpu::Queue) -> anyhow::Result<()>;
+
+    fn update_camera_uniform(
+        &mut self,
+        camera: &core::model::Camera,
+        queue: &wgpu::Queue,
+    ) -> anyhow::Result<()>;
     
     fn render<'a>(&'a self, render_pass: &mut wgpu::RenderPass<'a>);
     
@@ -20,10 +26,11 @@ pub trait WgpuMidKnightPipelinePort {
 
     fn resized(
         &mut self,
+        camera: &core::model::Camera,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         config: &wgpu::SurfaceConfiguration
-    );
+    ) -> anyhow::Result<()>;
 
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any;
 }

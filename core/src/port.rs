@@ -15,11 +15,14 @@ pub trait MidKnightRendererPort {
 
     fn update_actor(&mut self, actor: &crate::model::Actor) -> anyhow::Result<()>;
 
+    fn update_camera(&mut self, camera: &crate::model::Camera) -> anyhow::Result<()>;
+
     fn render(&mut self) -> anyhow::Result<()>;
 
     fn on_resize(
         &mut self,
+        camera: &crate::model::Camera,
         width: u32,
         height: u32,
-    );
+    ) -> anyhow::Result<()>;
 }
