@@ -3,6 +3,19 @@ pub struct Actor {
     pub instances: Vec<ActorInstance>,
 }
 
+impl Actor {
+    pub fn new(id: &str, instances: Vec<ActorInstance>) -> Self {
+        Self {
+            id: id.to_string(),
+            instances,
+        }
+    }
+
+    pub fn update_instances(&mut self, instances: Vec<ActorInstance>) {
+        self.instances = instances;
+    }
+}
+
 pub struct ActorInstance {
     pub position: cgmath::Vector3<f32>,
     pub rotation: cgmath::Quaternion<f32>,

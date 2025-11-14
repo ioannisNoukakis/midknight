@@ -196,7 +196,7 @@ impl WgpuMidKnightPipelinePort for GeneralPurpose3DPipeline {
         let instance_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some(format!("{} Instance Buffer", id).as_str()),
             contents: bytemuck::cast_slice(&instance_data),
-            usage: wgpu::BufferUsages::VERTEX,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         });
         let mut materials: Vec<model::Material> = vec![];
         for material in &model.materials {
