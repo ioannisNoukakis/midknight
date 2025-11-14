@@ -1,3 +1,4 @@
+use std::sync::{Arc, Mutex};
 use a_renderer_wgpu::adapter::WgpuRendererAdapter;
 use a_renderer_wgpu::general_purpose_3d_pipeline::camera;
 use a_window_glfw::GLFWWindowAdapter;
@@ -43,11 +44,10 @@ fn should_present_on_a_glfw_surface() {
             },
         )).unwrap());
     }
-    let resize_ptr: *mut Option<(u32, u32)> = &mut None;
+    let resize = Arc::new(Mutex::new(None));
+    let resize_clone = resize.clone();
     glfw_window.set_resize_callback(move |_, width, height| {
-        unsafe {
-            *resize_ptr = Some((width as u32, height as u32));
-        }
+        *resize_clone.lock().unwrap() = Some((width as u32, height as u32));
     });
     const NUM_INSTANCES_PER_ROW: u32 = 10;
     const SPACE_BETWEEN: f32 = 3.0;
@@ -78,7 +78,7 @@ fn should_present_on_a_glfw_surface() {
         .unwrap();
 
     while !glfw_window.should_close() {
-        if let Some((width, height)) = unsafe { &mut *resize_ptr }.take() {
+        if let Some((width, height)) = resize.lock().unwrap().take() {
             log::info!("Resizing to {}x{}", width, height);
             renderer.on_resize(width, height);
         }
