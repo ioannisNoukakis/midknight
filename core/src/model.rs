@@ -1,3 +1,22 @@
+pub struct Actor {
+    pub id: String,
+    pub instances: Vec<ActorInstance>,
+}
+
+pub struct ActorInstance {
+    pub position: cgmath::Vector3<f32>,
+    pub rotation: cgmath::Quaternion<f32>,
+}
+
+impl ActorInstance {
+    pub fn to_model_instance(&self) -> ThreeDModelInstance {
+        ThreeDModelInstance {
+            position: self.position,
+            rotation: self.rotation,
+        }
+    }
+}
+
 pub struct ThreeDModel {
     pub meshes: Vec<ThreeDModelMesh>,
     pub materials: Vec<ThreeDModelMaterial>,

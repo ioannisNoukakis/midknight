@@ -1,8 +1,9 @@
 use crate::general_purpose_3d_pipeline::camera;
 use crate::general_purpose_3d_pipeline::model;
 use crate::general_purpose_3d_pipeline::model::{ModelVertex, Vertex};
-use crate::port::MidKnightPipelinePort;
+use crate::port::WgpuMidKnightPipelinePort;
 use crate::texture;
+use std::collections::HashMap;
 use wgpu::util::DeviceExt;
 
 pub struct GeneralPurpose3DPipeline {
@@ -12,7 +13,7 @@ pub struct GeneralPurpose3DPipeline {
     camera_buffer: wgpu::Buffer,
     camera_bind_group: wgpu::BindGroup,
     depth_texture: texture::Texture,
-    pub scene: Vec<ObjectInScene>,
+    pub scene: HashMap<String, ObjectInScene>,
 }
 
 impl GeneralPurpose3DPipeline {
@@ -145,13 +146,15 @@ impl GeneralPurpose3DPipeline {
             camera_buffer,
             camera_bind_group,
             depth_texture,
-            scene: vec![],
+            scene: HashMap::new(),
         }
     }
+}
 
-    pub fn add_object_to_scene(
+impl WgpuMidKnightPipelinePort for GeneralPurpose3DPipeline {
+    fn add_model_to_scene(
         &mut self,
-        id: usize,
+        id: String,
         model: core::model::ThreeDModel,
         instances: Vec<core::model::ThreeDModelInstance>,
         device: &wgpu::Device,
@@ -186,7 +189,8 @@ impl GeneralPurpose3DPipeline {
                 }
             })
             .collect::<Vec<_>>();
-        let instance_data = instances.iter()
+        let instance_data = instances
+            .iter()
             .map(|it| Instance::from_domain(it).to_raw())
             .collect::<Vec<_>>();
         let instance_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -223,32 +227,52 @@ impl GeneralPurpose3DPipeline {
             });
         }
         let model = model::Model { meshes, materials };
-        self.scene.push(ObjectInScene {
-            model,
-            instance_buffer,
-            num_instances: instances.len() as u32,
-        });
+        self.scene.insert(
+            id,
+            ObjectInScene {
+                model,
+                instance_buffer,
+                num_instances: instances.len() as u32,
+            },
+        );
 
         Ok(())
     }
 
-    pub fn update(&mut self, queue: &wgpu::Queue) {
-        self.camera_uniform.update_view_proj(&self.camera);
-        queue.write_buffer(
-            &self.camera_buffer,
-            0,
-            bytemuck::cast_slice(&[self.camera_uniform]),
-        );
+    fn remove_model_from_scene(&mut self, id: &str) -> anyhow::Result<()> {
+        // FIXME: Debug log if not found
+        self.scene.remove(id);
+        Ok(())
     }
-}
 
-impl MidKnightPipelinePort for GeneralPurpose3DPipeline {
+    fn update_model(&mut self, actor: &core::model::Actor, queue: &wgpu::Queue) -> anyhow::Result<()> {
+        // FIXME: Debug log if not found
+        if let Some(object) = self.scene.get_mut(&actor.id) {
+            let instance_data = actor
+                .instances
+                .iter()
+                .map(|it| Instance::from_domain(&it.to_model_instance()).to_raw())
+                .collect::<Vec<_>>();
+            queue.write_buffer(
+                &object.instance_buffer,
+                0,
+                bytemuck::cast_slice(&instance_data),
+            );
+            object.num_instances = instance_data.len() as u32;
+        }
+        Ok(())
+    }
+
     fn render<'a>(&'a self, render_pass: &mut wgpu::RenderPass<'a>) {
         use model::DrawModel;
         render_pass.set_pipeline(&self.render_pipeline);
-        for object in &self.scene {
+        for (_, object) in &self.scene {
             render_pass.set_vertex_buffer(1, object.instance_buffer.slice(..));
-            render_pass.draw_model_instanced(&object.model, 0..object.num_instances, &self.camera_bind_group);
+            render_pass.draw_model_instanced(
+                &object.model,
+                0..object.num_instances,
+                &self.camera_bind_group,
+            );
         }
     }
 
@@ -263,8 +287,16 @@ impl MidKnightPipelinePort for GeneralPurpose3DPipeline {
         })
     }
 
-    fn resized(&mut self, device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) {
-        self.depth_texture = texture::Texture::create_depth_texture(&device, &config, "depth_texture");
+    fn resized(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, config: &wgpu::SurfaceConfiguration) {
+        self.depth_texture =
+            texture::Texture::create_depth_texture(&device, &config, "depth_texture");
+        self.camera.aspect = config.width as f32 / config.height as f32;
+        self.camera_uniform.update_view_proj(&self.camera);
+        queue.write_buffer(
+            &self.camera_buffer,
+            0,
+            bytemuck::cast_slice(&[self.camera_uniform]),
+        );
     }
 
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any {

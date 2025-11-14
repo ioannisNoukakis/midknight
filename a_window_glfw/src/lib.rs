@@ -1,23 +1,20 @@
-use std::sync::Arc;
-use glfw::{ClientApiHint, WindowHint};
-
 pub struct GLFWWindowAdapter {
     glfw: glfw::Glfw,
-    window: Arc<glfw::PWindow>,
+    window: Box<glfw::PWindow>,
     events: glfw::GlfwReceiver<(f64, glfw::WindowEvent)>,
 }
 
 impl GLFWWindowAdapter {
     pub fn new(width: u32, height: u32, title: &str) -> Self {
         let mut glfw = glfw::init(glfw::fail_on_errors).unwrap();
-        glfw.window_hint(WindowHint::ClientApi(ClientApiHint::NoApi));
+        glfw.window_hint(glfw::WindowHint::ClientApi(glfw::ClientApiHint::NoApi));
         let (mut window, events) = glfw
             .create_window(width, height, title, glfw::WindowMode::Windowed)
             .expect("Failed to create GLFW window.");
 
         window.set_key_polling(true);
 
-        Self { glfw, events, window: Arc::new(window) }
+        Self { glfw, events, window: Box::new(window) }
     }
 
     pub fn should_close(&self) -> bool {
@@ -36,7 +33,13 @@ impl GLFWWindowAdapter {
         (width as u32, height as u32)
     }
 
-    pub fn get_window_handle(&self) -> Arc<glfw::PWindow> {
-        self.window.clone()
+    pub fn set_resize_callback<F>(&mut self, callback: F)
+    where F: FnMut(&mut glfw::Window, i32, i32) + 'static {
+        self.window.set_size_polling(true);
+        self.window.set_size_callback(callback);
+    }
+
+    pub fn window_ptr(&self) -> *const glfw::PWindow {
+        &*self.window as *const _
     }
 }

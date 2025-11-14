@@ -15,32 +15,40 @@ fn should_present_on_a_glfw_surface() {
     const WINDOW_HEIGHT: u32 = 600;
     let asset_loader: Box<dyn MidKnightAssetPort> =
         Box::new(a_asset_loader::GeneralPurposeAssetLoader);
-    //let texture = asset_loader.load_asset_raw_bytes("assets/happy-tree.png").unwrap();
-    let model = asset_loader.load_obj("assets/cube.obj").unwrap();
-    let mut window = GLFWWindowAdapter::new(
+    let mut glfw_window = GLFWWindowAdapter::new(
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
         "Midknight - GLFW + WGPU - E2E Test",
     );
-    let mut renderer = pollster::block_on(WgpuRendererAdapter::new(
-        window.get_window_handle().into(),
-        WINDOW_WIDTH,
-        WINDOW_HEIGHT,
-        |device, _, config| {
-            Box::new(a_renderer_wgpu::general_purpose_3d_pipeline::pipeline::GeneralPurpose3DPipeline::new(
-                camera::Camera {
-                    position: (0.0, 8.0, 40.0).into(),
-                    orientation: cgmath::Quaternion::new(1.0, 0.0, 0.0, 0.0),
-                    aspect: config.width as f32 / config.height as f32,
-                    fovy: 45.0,
-                    znear: 0.1,
-                    zfar: 100.0,
-                },
-                device,
-                config,
-            ))
-        },
-    )).unwrap();
+    let mut renderer: Box<dyn core::port::MidKnightRendererPort>;
+    unsafe {
+        let window_ref = &*glfw_window.window_ptr();
+        renderer = Box::new(pollster::block_on(WgpuRendererAdapter::new(
+            wgpu::SurfaceTargetUnsafe::from_window(window_ref).unwrap(),
+            WINDOW_WIDTH,
+            WINDOW_HEIGHT,
+            |device, _, config| {
+                Box::new(a_renderer_wgpu::general_purpose_3d_pipeline::pipeline::GeneralPurpose3DPipeline::new(
+                    camera::Camera {
+                        position: (0.0, 8.0, 40.0).into(),
+                        orientation: cgmath::Quaternion::new(1.0, 0.0, 0.0, 0.0),
+                        aspect: config.width as f32 / config.height as f32,
+                        fovy: 45.0,
+                        znear: 0.1,
+                        zfar: 100.0,
+                    },
+                    device,
+                    config,
+                ))
+            },
+        )).unwrap());
+    }
+    let resize_ptr: *mut Option<(u32, u32)> = &mut None;
+    glfw_window.set_resize_callback(move |_, width, height| {
+        unsafe {
+            *resize_ptr = Some((width as u32, height as u32));
+        }
+    });
     const NUM_INSTANCES_PER_ROW: u32 = 10;
     const SPACE_BETWEEN: f32 = 3.0;
     let instances = (0..NUM_INSTANCES_PER_ROW)
@@ -57,48 +65,25 @@ fn should_present_on_a_glfw_surface() {
                     cgmath::Quaternion::from_axis_angle(position.normalize(), cgmath::Deg(45.0))
                 };
 
-                core::model::ThreeDModelInstance { position, rotation }
+                core::model::ActorInstance { position, rotation }
             })
         })
         .collect::<Vec<_>>();
-    renderer.modify(|device, queue, pipeline| {
-        if let Some(gp3dp) = pipeline
-            .as_any_mut()
-            .downcast_mut::<a_renderer_wgpu::general_purpose_3d_pipeline::pipeline::GeneralPurpose3DPipeline>() {
-            gp3dp.add_object_to_scene(1, model, instances, device, queue).unwrap();
+    let actor = core::model::Actor {
+        id: "cube_actor".to_string(),
+        instances,
+    };
+    renderer
+        .add_actor_to_scene(&actor, asset_loader.load_obj("assets/cube.obj").unwrap())
+        .unwrap();
+
+    while !glfw_window.should_close() {
+        if let Some((width, height)) = unsafe { &mut *resize_ptr }.take() {
+            log::info!("Resizing to {}x{}", width, height);
+            renderer.on_resize(width, height);
         }
-    });
-
-    while !window.should_close() {
-        window.poll_events(|_, event| {
+        glfw_window.poll_events(|_, event| {
             log::info!("{:?}", event);
-        });
-        let (width, height) = window.get_size();
-        renderer.update(width, height, |queue, pipeline| {
-            if let Some(gp3dp) = pipeline
-                .as_any_mut()
-                .downcast_mut::<a_renderer_wgpu::general_purpose_3d_pipeline::pipeline::GeneralPurpose3DPipeline>() {
-                gp3dp.camera.aspect = width as f32 / height as f32;
-
-                let center = cgmath::Point3::new(0.0, 0.0, 0.0);
-                gp3dp.camera.set_target(center);
-                gp3dp.camera.rotate_around(
-                    center,
-                    cgmath::Vector3::unit_y(),
-                    0.5f32.to_radians(),
-                );
-                //sp.camera.rotate_around(
-                //    center,
-                //    cgmath::Vector3::unit_x(),
-                //    0.5f32.to_radians(),
-                //);
-                //sp.camera.rotate_on_self(
-                //    cgmath::Vector3::unit_y(),
-                //    3.5f32.to_radians(),
-                //);
-
-                gp3dp.update(queue);
-            }
         });
         renderer.render().unwrap();
     }
