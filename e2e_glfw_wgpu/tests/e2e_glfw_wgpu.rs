@@ -3,12 +3,19 @@ use a_window_glfw::GLFWWindowAdapter;
 use cgmath::Quaternion;
 use core::port::MidKnightAssetPort;
 use std::sync::{Arc, Mutex};
+use wasmtime::component::Component;
+use wasmtime::Engine;
 
 const NUM_INSTANCES_PER_ROW: u32 = 10;
 const SPACE_BETWEEN: f32 = 3.0;
 
 #[test]
 fn should_present_on_a_glfw_surface() {
+    let engine = Engine::default();
+    let component = Component::from_file(&engine, "scripts/dist/bouncing-cubes.wasm");
+    let wasi_view = States::new();
+    let mut store = Store::new(&engine, wasi_view);
+
     println!(
         "Test end-to-end GLFW + WGPU with current directory: {:?}",
         std::env::current_dir().unwrap()

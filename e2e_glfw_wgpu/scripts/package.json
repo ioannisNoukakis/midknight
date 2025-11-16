@@ -1,0 +1,15 @@
+{
+  "name": "scripts",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "make:bouncing-cubes": "jco componentize --wit ../../wit/world.wit --world-name game-script --out dist/bouncing-cubes.wasm --disable=all src/bouncing-cubes.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@bytecodealliance/jco": "1.15.3"
+  }
+}

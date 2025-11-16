@@ -1,0 +1,44 @@
+package game:script@0.0.0;
+
+interface types {
+    // Vector3 type
+    record vector3 {
+        x: f32,
+        y: f32,
+        z: f32,
+    }
+
+    // Quaternion type
+    record quaternion {
+        x: f32,
+        y: f32,
+        z: f32,
+        w: f32,
+    }
+
+    // ActorInstance
+    record actor-instance {
+        position: vector3,
+        rotation: quaternion,
+    }
+
+    // Actor
+    record actor {
+        id: string,
+        instances: list<actor-instance>,
+    }
+}
+
+world game-script {
+    use types.{vector3,quaternion,actor,actor-instance};
+
+    // Guest implements these
+    export init: func();
+    export update: func(delta-time: f32);
+    export on-event: func(event-type: string, data: string);
+
+    // Host provides these (guest imports and calls)
+    import load-actor: func(initial-state: actor, model-path: string);
+    import update-actors: func(new-states: list<actor>);
+    import log: func(message: string);
+}

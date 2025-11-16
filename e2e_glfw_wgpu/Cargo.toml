@@ -14,6 +14,7 @@ wgpu = "27.0.1"
 pollster = "0.4.0"
 env_logger = "0.11.8"
 log = "0.4.28"
+wasmtime = "38.0.4"
 
 [build-dependencies]
 anyhow = "1.0.100"
