@@ -93,9 +93,11 @@ impl <'a> core::port::MidKnightRendererPort for WgpuRendererAdapter<'a> {
         width: u32,
         height: u32,
     ) -> anyhow::Result<()> {
-        let config = get_rendering_target_surface_config(&self.rendering_target);
+        let mut config = get_rendering_target_surface_config(&self.rendering_target);
         if width != config.width && height != config.height {
-            update_rendering_target_config(&mut self.rendering_target, &self.device, &width, &height);
+            config.width = width;
+            config.height = height;
+            update_rendering_target_config(&mut self.rendering_target, &self.device, &config);
             self.pipeline.resized(&camera, &self.device, &self.queue, &config)?;
         }
         Ok(())
@@ -416,17 +418,15 @@ fn get_render_pass<'a>(render_target_pass: &'a mut RenderingTarget<'_>, device: 
 fn update_rendering_target_config(
     target: &mut RenderingTarget<'_>,
     device: &wgpu::Device,
-    width: &u32,
-    height: &u32
+    config: &RenderTargetConfig,
 ) {
     match target {
         RenderingTarget::InMemoryRenderingTarget(t) => {
-            t.config.width = *width;
-            t.config.height = *height;
+            t.config = config.clone();
         },
         RenderingTarget::WindowSurfaceRenderingTarget(t) => {
-            t.config.width = *width;
-            t.config.height = *height;
+            t.config.width = config.width;
+            t.config.height = config.height;
             t.surface.configure(&device, &t.config);
         },
     }
