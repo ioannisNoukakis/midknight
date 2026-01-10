@@ -6,6 +6,7 @@ use crate::texture;
 use std::collections::HashMap;
 use wgpu::Queue;
 use wgpu::util::DeviceExt;
+use crate::adapter::RenderTargetConfig;
 
 pub struct GeneralPurpose3DPipeline {
     render_pipeline: wgpu::RenderPipeline,
@@ -20,7 +21,7 @@ impl GeneralPurpose3DPipeline {
     pub fn new(
         camera: &core::model::Camera,
         device: &wgpu::Device,
-        config: &wgpu::SurfaceConfiguration,
+        config: &RenderTargetConfig,
     ) -> Self {
         let depth_texture =
             crate::texture::Texture::create_depth_texture(&device, &config, "depth_texture");
@@ -301,7 +302,7 @@ impl WgpuMidKnightPipelinePort for GeneralPurpose3DPipeline {
         camera: &core::model::Camera,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        config: &wgpu::SurfaceConfiguration
+        config: &RenderTargetConfig
     ) -> anyhow::Result<()> {
         self.depth_texture =
             texture::Texture::create_depth_texture(&device, &config, "depth_texture");

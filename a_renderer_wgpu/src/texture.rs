@@ -1,4 +1,5 @@
 use image::GenericImageView;
+use crate::adapter::RenderTargetConfig;
 
 pub struct Texture {
     #[allow(unused)]
@@ -88,7 +89,7 @@ impl Texture {
         })
     }
 
-    pub fn create_depth_texture(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration, label: &str) -> Self {
+    pub fn create_depth_texture(device: &wgpu::Device, config: &RenderTargetConfig, label: &str) -> Self {
         let size = wgpu::Extent3d { // Note: That may limit the max resolution size depending on the platform.
             // For example webgl2 has a max texture size of 2048x2048.
             width: config.width.max(1),

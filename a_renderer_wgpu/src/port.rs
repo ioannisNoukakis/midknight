@@ -1,3 +1,5 @@
+use crate::adapter::RenderTargetConfig;
+
 pub trait WgpuMidKnightPipelinePort {
     fn add_model_to_scene(
         &mut self,
@@ -29,7 +31,7 @@ pub trait WgpuMidKnightPipelinePort {
         camera: &core::model::Camera,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        config: &wgpu::SurfaceConfiguration
+        config: &RenderTargetConfig
     ) -> anyhow::Result<()>;
 
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any;

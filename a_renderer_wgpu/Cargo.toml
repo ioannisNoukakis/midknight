@@ -10,3 +10,5 @@ image = { workspace = true }
 cgmath = { workspace = true }
 wgpu = "27.0.1"
 bytemuck = "1.24.0"
+flume = "0.12.0"
+pollster = "0.4.0"

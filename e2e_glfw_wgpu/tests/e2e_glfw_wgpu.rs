@@ -35,7 +35,8 @@ fn should_present_on_a_glfw_surface() {
     unsafe {
         let window_ref = &*glfw_window.window_ptr();
         renderer = Box::new(pollster::block_on(WgpuRendererAdapter::new(
-            wgpu::SurfaceTargetUnsafe::from_window(window_ref).unwrap(),
+            Some(wgpu::SurfaceTargetUnsafe::from_window(window_ref).unwrap()),
+            None,
             WINDOW_WIDTH,
             WINDOW_HEIGHT,
             |device, _, config| {
