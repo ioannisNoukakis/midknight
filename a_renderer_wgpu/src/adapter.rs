@@ -47,7 +47,7 @@ impl <'a> core::port::MidKnightRendererPort for WgpuRendererAdapter<'a> {
             return Ok(());
         }
 
-        let mut target_render_pass = get_render_pass(&mut self.rendering_target, &self.device)?;
+        let target_render_pass = get_render_pass(&mut self.rendering_target, &self.device)?;
         let view = get_render_pass_view(&target_render_pass);
         let mut encoder = self
             .device
@@ -107,7 +107,7 @@ impl <'a> core::port::MidKnightRendererPort for WgpuRendererAdapter<'a> {
 impl <'a> WgpuRendererAdapter<'a> {
     pub async fn new(
         surface_target: Option<wgpu::SurfaceTargetUnsafe>,
-        data_buffer_ready_callback: Option<BufferCallback>,
+        in_memory_surface_target: Option<InMemorySurfaceTarget>,
         width: u32,
         height: u32,
         create_pipeline: impl Fn(
@@ -120,11 +120,11 @@ impl <'a> WgpuRendererAdapter<'a> {
             backends: wgpu::Backends::PRIMARY,
             ..Default::default()
         });
-        if surface_target.is_none() && data_buffer_ready_callback.is_none() {
-            return Err(anyhow::anyhow!("Either surface target or data buffer ready callback must be provided."));
+        if surface_target.is_none() && in_memory_surface_target.is_none() {
+            return Err(anyhow::anyhow!("Specify either surface target or an in memory surface target to render to. You didn't specify either."));
         }
-        if surface_target.is_some() && data_buffer_ready_callback.is_some() {
-            return Err(anyhow::anyhow!("Only one of surface target or data buffer ready callback can be provided. Make up your mind."));
+        if surface_target.is_some() && in_memory_surface_target.is_some() {
+            return Err(anyhow::anyhow!("Either specify either surface target or an in memory surface target to render to but not both."));
         }
         let mut maybe_surface: Option<wgpu::Surface> = None;
         unsafe {
@@ -160,11 +160,11 @@ impl <'a> WgpuRendererAdapter<'a> {
                 width,
                 height,
             )?)
-        } else if let Some(callback) = data_buffer_ready_callback {
+        } else if let Some(surface) = in_memory_surface_target {
             RenderingTarget::InMemoryRenderingTarget(InMemoryRenderingTarget::new(
-                width,
-                height,
-                callback,
+                surface.width,
+                surface.height,
+                surface.callback,
             ))
         } else {
             unreachable!()
@@ -279,22 +279,23 @@ fn render_pass_additional_commands(
         RenderingTargetRenderPass::InMemoryRenderPass(pass) => {
             encoder.copy_texture_to_buffer(
                 wgpu::TexelCopyTextureInfo {
-                    aspect: wgpu::TextureAspect::All,
                     texture: &pass.texture,
                     mip_level: 0,
                     origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
                 },
                 wgpu::TexelCopyBufferInfo {
                     buffer: &pass.output_buffer,
                     layout: wgpu::TexelCopyBufferLayout {
                         offset: 0,
-                        bytes_per_row: Some(size_of::<u32>() as u32 * pass.width * pass.width),
-                        rows_per_image: Some(pass.width * pass.width),
+                        bytes_per_row: Some(4 * pass.width), // This must be a multiple of 256
+                        // otherwise one has to align the buffer size the remove the extra padding...
+                        rows_per_image: Some(pass.height),
                     },
                 },
                 wgpu::Extent3d {
                     width: pass.width,
-                    height: pass.width,
+                    height: pass.height,
                     depth_or_array_layers: 1,
                 },
             );
@@ -321,6 +322,26 @@ fn render_pass_present(render_target_pass: RenderingTargetRenderPass, device: &w
 }
 
 type BufferCallback = Box<dyn FnMut(&[u8]) + 'static>;
+
+pub struct InMemorySurfaceTarget {
+    width: u32,
+    height: u32,
+    callback: BufferCallback,
+}
+
+impl InMemorySurfaceTarget {
+    pub fn new(width: u32, height: u32, callback: BufferCallback) -> anyhow::Result<Self> {
+        if width % 256 != 0 {
+            return Err(anyhow::anyhow!("Width must be a multiple of 256. You don't want to handle the padding yourself."));
+        }
+
+        Ok(Self {
+            width,
+            height,
+            callback,
+        })
+    }
+}
 
 enum RenderingTarget <'a> {
     WindowSurfaceRenderingTarget(WindowSurfaceRenderingTarget<'a>),
